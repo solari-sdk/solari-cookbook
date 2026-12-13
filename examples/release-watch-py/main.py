@@ -81,11 +81,7 @@ lines += [
     "Generated inside a Solari sandbox kernel from a stealth-browser extract.",
 ]
 MARKDOWN = "\n".join(lines) + "\n"
-JSON_OUT = json.dumps(brief)
-print("___MD___")
-print(MARKDOWN)
-print("___JSON___")
-print(JSON_OUT)
+print(json.dumps({"markdown": MARKDOWN, "brief": brief}))
 '''
 
 
@@ -198,13 +194,12 @@ async def analyze_in_sandbox(extract: PageExtract, out_dir: pathlib.Path) -> str
             )
             print("kernel:", _kernel_text(boot).strip() or "ok")
             result = await sandbox.run_code(KERNEL_ANALYZE, context_id=ctx)
-            raw = _kernel_text(result)
-            if "___MD___" not in raw or "___JSON___" not in raw:
-                raise RuntimeError(f"unexpected kernel output:\n{raw}")
-            md = raw.split("___MD___", 1)[1].split("___JSON___", 1)[0].strip() + "\n"
-            stats = raw.split("___JSON___", 1)[1].strip()
+            packet = json.loads(_kernel_text(result))
+            md = packet["markdown"]
             (out_dir / "brief.md").write_text(md, encoding="utf-8")
-            (out_dir / "brief.json").write_text(stats + "\n", encoding="utf-8")
+            (out_dir / "brief.json").write_text(
+                json.dumps(packet["brief"]) + "\n", encoding="utf-8"
+            )
             return md
         finally:
             await sandbox.kill()
@@ -246,8 +241,10 @@ async def desktop_proof(url: str, out_dir: pathlib.Path) -> None:
             path.write_bytes(shot)
             print(f"desktop screenshot: {path} ({len(shot)} bytes)")
         finally:
-            await desktop.close()
-            await client.destroy(desktop.sessionId)
+            try:
+                await desktop.close()
+            finally:
+                await client.destroy(desktop.sessionId)
 
 
 async def main() -> int:
